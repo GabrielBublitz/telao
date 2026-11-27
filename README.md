@@ -397,6 +397,45 @@ Gera **`dist\Telao-para-amigo.zip`** com o instalador, o `LEIA-ME.md` (para a pe
 
 ## 12. Depois de reiniciar o computador
 
+### Serviço do Windows (sem console)
+
+O servidor também pode rodar como serviço `Telao`, com WinSW 2.12.0, início automático
+atrasado, recuperação após falhas e logs com rotação. Use uma instalação completa em
+`C:\ProgramData\Telao` (com `runtime/`, `server/`, `web/out/`), fora do perfil pessoal.
+O modo serviço usa a conta limitada `LocalService` e mantém a sala padrão entre reinícios.
+
+No PowerShell como Administrador:
+
+```powershell
+.\scripts\install-service.ps1 -InstallDir 'C:\ProgramData\Telao'
+```
+
+O instalador precisa de `launcher/TelaoService.xml` ao lado da pasta `scripts`.
+Se `playitd` estiver instalado, o serviço depende dele. Preserve o `.env` com o endereço
+e a porta do túnel; se o `node.exe` mudou de pasta, a regra de firewall precisa apontar
+para o novo executável. Não execute o lançador de console em paralelo ao serviço.
+
+O painel continua em `http://localhost:3002`. Gerenciamento, como Administrador:
+
+```powershell
+Get-Service Telao
+Restart-Service Telao
+Stop-Service Telao
+Start-Service Telao
+```
+
+Logs: `C:\ProgramData\Telao\service\logs`. O link HTTPS pode mudar quando o Quick Tunnel
+reiniciar; consulte o painel para copiar o link atual. A captura de tela continua sendo
+iniciada no navegador. O computador precisa permanecer ligado e acordado.
+
+Para remover somente o serviço e manter os dados:
+
+```powershell
+.\scripts\install-service.ps1 -InstallDir 'C:\ProgramData\Telao' -Remove
+```
+
+### Início com console minimizado
+
 **Manual:** rode `scripts\start.ps1` (seção 5), crie a sala e envie o link novo.
 
 **Automático** (sobe sozinho ao entrar no Windows, com a janela minimizada):

@@ -1,0 +1,25 @@
+<service>
+  <id>Telao</id>
+  <name>Telão</name>
+  <description>Servidor de compartilhamento de tela Telão, com painel em http://localhost:3002.</description>
+  <executable>%BASE%\..\runtime\node.exe</executable>
+  <arguments>src/index.js</arguments>
+  <workingdirectory>%BASE%\..\server</workingdirectory>
+  <env name="TELAO_SERVICE" value="1" />
+  <env name="CLOUDFLARED_PATH" value="%BASE%\..\runtime\cloudflared.exe" />
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <onfailure action="restart" delay="5 sec" />
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>15 sec</stoptimeout>
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+  <logpath>%BASE%\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>5</keepFiles>
+  </log>
+</service>

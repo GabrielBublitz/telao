@@ -53,7 +53,13 @@ function saveRooms() {
 }
 // Sala padrão: já existe ao abrir o app, sem prazo. process.ppid é o Telao.exe: se ele reiniciar o
 // servidor (queda ou atualização), a sala e o link continuam; ao abrir o app de novo, nasce outra.
-const sessionRoom = rooms.startSession(process.ppid);
+// No serviço, a sala padrão continua válida entre reinícios e inicializações do Windows.
+const serviceMode = process.env.TELAO_SERVICE === '1';
+if (serviceMode) {
+  const previousSession = rooms.list().find((room) => room.session !== null);
+  if (previousSession) previousSession.session = 0;
+}
+const sessionRoom = rooms.startSession(serviceMode ? 0 : process.ppid);
 saveRooms();
 log.info(`[salas] Sala padrão pronta: ${sessionRoom.id} (dura enquanto o app estiver aberto).`);
 
@@ -198,7 +204,7 @@ for (const w of m.warnings) log.warn(`[mídia] ${w}`);
 async function shutdown() {
   // O túnel continua rodando de propósito: ao reiniciar, a URL é a mesma. Para derrubar tudo: scripts\stop.ps1
   log.info('Encerrando...');
-  rooms.endSession();
+  if (!serviceMode) rooms.endSession();
   saveRooms();
   // Fecha as portas abertas no roteador (no máximo 3 s de espera).
   await Promise.race([upnp.close(), new Promise((r) => setTimeout(r, 3000))]);

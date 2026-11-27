@@ -45,7 +45,8 @@ function loadOpts(): Omit<BroadcastOptions, 'synthetic'> {
     codec: 'vp8' as 'vp8' | 'h264',
     resolution: 720 as 720 | 1080,
     bitrateKbps: RECOMMENDED[720],
-    simulcast: true,
+    // Teste de FPS: envia apenas a camada principal, sem codificar uma segunda versão.
+    simulcast: false,
     contentHint: 'detail' as const,
     audio: 'tab' as AudioMode,
   };
@@ -58,7 +59,7 @@ function loadOpts(): Omit<BroadcastOptions, 'synthetic'> {
     // Versões antigas guardavam o áudio como liga/desliga: ligado vira "só a aba" (o modo seguro).
     if (typeof saved.audio === 'boolean') saved.audio = saved.audio ? 'tab' : 'off';
     if (!['tab', 'system', 'off'].includes(saved.audio)) delete saved.audio;
-    return { ...base, ...saved };
+    return { ...base, ...saved, simulcast: false };
   } catch {
     return base;
   }
@@ -225,7 +226,7 @@ export default function BroadcastPanel({ session, snapshot: s, synthetic }: { se
           <button
             className="btn-icon"
             style={{ flex: 1, minWidth: 0 }}
-            onClick={() => void session.startBroadcast({ ...opts, simulcast: true, bitrateKbps: bitrate, synthetic })}
+            onClick={() => void session.startBroadcast({ ...opts, simulcast: false, bitrateKbps: bitrate, synthetic })}
             disabled={!canCapture || s.phase !== 'joined' || s.starting || full}
             data-testid="start"
           >
