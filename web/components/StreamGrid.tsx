@@ -73,6 +73,11 @@ export default function StreamGrid({
   );
 }
 
+// lock/unlock saíram dos tipos do DOM no TypeScript; nem todo navegador tem (iOS, desktop).
+type LockableOrientation = { lock?: (o: 'landscape') => Promise<void>; unlock?: () => void };
+const orientationOf = () =>
+  typeof screen !== 'undefined' ? (screen.orientation as unknown as LockableOrientation | undefined) : undefined;
+
 function StreamTile({ tile, compact = false }: { tile: Tile; compact?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -197,7 +202,11 @@ function StreamTile({ tile, compact = false }: { tile: Tile; compact?: boolean }
   }, [volume]);
 
   useEffect(() => {
-    const onChange = () => setFullscreen(document.fullscreenElement === boxRef.current);
+    const onChange = () => {
+      const on = document.fullscreenElement === boxRef.current;
+      setFullscreen(on);
+      if (!on) orientationOf()?.unlock?.();
+    };
     document.addEventListener('fullscreenchange', onChange);
     return () => document.removeEventListener('fullscreenchange', onChange);
   }, []);
@@ -207,8 +216,13 @@ function StreamTile({ tile, compact = false }: { tile: Tile; compact?: boolean }
     const video = videoRef.current as (HTMLVideoElement & { webkitEnterFullscreen?: () => void }) | null;
     if (!box) return;
     if (document.fullscreenElement) await document.exitFullscreen();
-    else if (box.requestFullscreen) await box.requestFullscreen().catch(() => video?.webkitEnterFullscreen?.());
-    else video?.webkitEnterFullscreen?.(); // iPhone/iPad
+    else if (box.requestFullscreen) {
+      const ok = await box.requestFullscreen().then(() => true, () => false);
+      if (!ok) video?.webkitEnterFullscreen?.();
+      // Celular: tela cheia de transmissão larga vira paisagem sozinha (como no YouTube),
+      // mesmo com a rotação automática do aparelho desligada. PC ignora (lock rejeita).
+      else if (video && video.videoWidth >= video.videoHeight) await orientationOf()?.lock?.('landscape').catch(() => {});
+    } else video?.webkitEnterFullscreen?.(); // iPhone: player nativo, gira com o aparelho
   };
 
   const revealControls = (ms = 2500) => {

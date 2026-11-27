@@ -183,6 +183,13 @@ button:focus-visible {
   border-radius: 0;
   border: 0;
 }
+/* Celular deitado (sem tela cheia): o vídeo cabe inteiro na altura, sem precisar rolar */
+@media (orientation: landscape) and (max-height: 540px) {
+  .stage:not(:fullscreen):not(.compact) {
+    width: min(100%, calc((100dvh - 16px) * 16 / 9));
+    margin-inline: auto;
+  }
+}
 .stage-empty {
   position: absolute;
   inset: 0;
