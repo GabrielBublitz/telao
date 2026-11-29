@@ -19,11 +19,14 @@ export function useSecondsLeft(deadline: number | undefined) {
 /** Aviso para quem transmite: alguém pediu para encerrar. Sem resposta no prazo, o servidor encerra. */
 export function StopRequestDialog({
   byName,
+  what,
   deadline,
   onKeep,
   onStop,
 }: {
   byName: string;
+  /** O que será encerrado: "a sua transmissão", "a sua câmera" ou as duas. */
+  what: string;
   deadline: number | undefined;
   onKeep: () => void;
   onStop: () => void;
@@ -56,7 +59,7 @@ export function StopRequestDialog({
           Você ainda está aí?
         </h2>
         <p id="stopreq-text" style={{ margin: 0 }}>
-          <b>{byName}</b> pediu para encerrar a sua transmissão. Se você não responder, ela será encerrada em{' '}
+          <b>{byName}</b> pediu para desligar {what}. Sem resposta, tudo será desligado em{' '}
           <b className="warn" data-testid="stop-request-left">
             {left} s
           </b>
@@ -64,10 +67,10 @@ export function StopRequestDialog({
         </p>
         <div className="row" style={{ justifyContent: 'flex-end', gap: 8, flexWrap: 'wrap' }}>
           <button className="danger" onClick={onStop} data-testid="stop-request-stop">
-            Encerrar agora
+            Desligar agora
           </button>
           <button ref={keepRef} onClick={onKeep} data-testid="stop-request-keep">
-            Continuar transmitindo
+            Estou aqui, continuar
           </button>
         </div>
       </div>
@@ -79,7 +82,7 @@ export function StopRequestDialog({
 export function StopRequestCountdown({ byName, deadline }: { byName: string; deadline: number | undefined }) {
   const left = useSecondsLeft(deadline);
   return (
-    <span className="small warn" title={`${byName} pediu para encerrar. Sem resposta, a transmissão acaba em ${left} s.`}>
+    <span className="small warn" title={`${byName} pediu para encerrar. Sem resposta, a tela e a câmera desligam em ${left} s.`}>
       {' '}
       · ⏳ encerra em {left} s
     </span>

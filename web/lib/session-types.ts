@@ -2,11 +2,14 @@
 import type { types } from 'mediasoup-client';
 import type { ReceiverMetrics, SenderMetrics } from './stats';
 
+/** Alguém pediu para encerrar a tela e a câmera (pessoa ausente). deadline = Date.now() local ao receber + expiresIn. */
+export type StopRequestInfo = { byName: string; expiresIn: number; deadline?: number };
 export type PeerInfo = {
   id: string;
   nickname: string;
   broadcasting: boolean;
   camera?: boolean;
+  stopRequest?: StopRequestInfo | null;
   watching: string | null;
   watchingList?: string[];
 };
@@ -18,8 +21,7 @@ export type BroadcasterInfo = {
   producerId: string;
   audioProducerId: string | null;
   watchers: number;
-  /** Alguém pediu para encerrar (pessoa ausente). deadline = Date.now() local ao receber + expiresIn. */
-  stopRequest?: { byName: string; expiresIn: number; deadline?: number } | null;
+  stopRequest?: StopRequestInfo | null;
 };
 export type RoomState = {
   peers: PeerInfo[];

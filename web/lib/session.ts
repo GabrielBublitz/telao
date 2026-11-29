@@ -282,12 +282,13 @@ export class RoomSession {
         break;
       }
       case 'broadcastStopped':
-        // O servidor já encerrou (prazo esgotado); aqui só solta a captura local.
+        // O servidor já encerrou tela e câmera (prazo esgotado); aqui só solta as capturas locais.
         void this.publisher.stopBroadcast((data as { reason: string }).reason);
+        void this.publisher.stopCamera();
         break;
       case 'stopRequestAnswered': {
         const d = data as { nickname: string; kept: boolean };
-        this.update({ notice: d.kept ? `${d.nickname} está presente e vai continuar transmitindo.` : `A transmissão de ${d.nickname} foi encerrada.` });
+        this.update({ notice: d.kept ? `${d.nickname} está presente e continua no ar.` : `${d.nickname} saiu do ar.` });
         break;
       }
       case 'roomClosed':
@@ -298,7 +299,7 @@ export class RoomSession {
 
   private applyRoomState(state: RoomState) {
     const now = Date.now();
-    for (const b of state.broadcasters) if (b.stopRequest) b.stopRequest.deadline = now + b.stopRequest.expiresIn;
+    for (const x of [...state.broadcasters, ...state.peers]) if (x.stopRequest) x.stopRequest.deadline = now + x.stopRequest.expiresIn;
     this.update({ room: state });
     // O servidor avisa a sala antes de responder ao "join"; só age depois que o Device estiver carregado.
     if (!this.device) return;
@@ -641,23 +642,23 @@ export class RoomSession {
   stopBroadcast(notice?: string) {
     return this.publisher.stopBroadcast(notice);
   }
-  /** Pede para outra pessoa encerrar a transmissão (ausente). Ela tem um prazo para responder. */
+  /** Pede para outra pessoa (ausente) encerrar a transmissão e a câmera. Ela tem um prazo para responder. */
   async requestStop(peerId: string) {
-    const name = this.snapshot.room?.broadcasters.find((b) => b.peerId === peerId)?.nickname ?? 'a pessoa';
+    const name = this.snapshot.room?.peers.find((p) => p.id === peerId)?.nickname ?? 'a pessoa';
     try {
       const res = await this.req<{ expiresIn: number }>('requestStop', { peerId });
-      this.update({ notice: `Pedido enviado. Se ${name} não responder em ${Math.round(res.expiresIn / 1000)} s, a transmissão será encerrada.`, error: null });
+      this.update({ notice: `Pedido enviado. Se ${name} não responder em ${Math.round(res.expiresIn / 1000)} s, a tela e a câmera serão desligadas.`, error: null });
     } catch (e) {
       this.update({ error: errText(e) });
     }
   }
-  /** Resposta ao pedido para encerrar a minha transmissão. */
+  /** Resposta ao pedido para encerrar a minha transmissão e câmera. */
   answerStopRequest(keep: boolean) {
     if (keep) return this.req('answerStopRequest', { keep: true }).catch((e) => this.update({ error: errText(e) }));
     // Avisa quem pediu (o servidor encerra) e solta a captura local.
     return this.req('answerStopRequest', { keep: false })
       .catch(() => {})
-      .then(() => this.publisher.stopBroadcast());
+      .then(() => Promise.all([this.publisher.stopBroadcast(), this.publisher.stopCamera()]));
   }
   setBitrate(kbps: number) {
     return this.publisher.setBitrate(kbps);

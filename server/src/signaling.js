@@ -345,8 +345,8 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         // A pessoa recebe um aviso; sem resposta no prazo, o servidor encerra — mesmo com a aba dela congelada.
         const room = requireRoom(peer);
         const target = room.peers.get(String(data.peerId));
-        if (!target?.producer || target.producer.closed) throw new SignalError('Essa transmissão não está mais no ar.');
-        if (target === peer) throw new SignalError('Para encerrar a sua transmissão, use o botão "Encerrar".');
+        if (!target || !isLive(target)) throw new SignalError('Essa pessoa não está mais transmitindo nem com a câmera ligada.');
+        if (target === peer) throw new SignalError('Para encerrar a sua transmissão ou câmera, use os botões do painel.');
         if (target.stopRequest) return { expiresIn: Math.max(0, target.stopRequest.deadline - Date.now()) };
         const now = Date.now();
         const shield = (target.stopShieldUntil ?? 0) - now;
@@ -356,7 +356,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         peer.lastStopRequest = now;
         const ms = config.stopRequestSeconds * 1000;
         target.stopRequest = { by: peer.id, byName: peer.nickname, deadline: now + ms, timer: setTimeout(() => expireStopRequest(target), ms) };
-        log.info(`[sala ${room.id}] "${peer.nickname}" pediu para "${target.nickname}" encerrar a transmissão.`);
+        log.info(`[sala ${room.id}] "${peer.nickname}" pediu para "${target.nickname}" encerrar ${whatOf(target)}.`);
         diag(target, 'pedido-encerrar', { por: peer.nickname });
         notify(target, 'stopRequested', { byName: peer.nickname, expiresIn: ms });
         broadcastState(room);
@@ -377,6 +377,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
           broadcastState(room);
         } else {
           if (by) notify(by, 'stopRequestAnswered', { nickname: peer.nickname, kept: false });
+          endCamera(peer);
           endBroadcast(peer);
         }
         return {};
@@ -486,6 +487,17 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
     }
   }
 
+  /** Tela ou câmera no ar: o pedido para encerrar vale para as duas. */
+  function isLive(peer) {
+    return !!((peer.producer && !peer.producer.closed) || (peer.cameraProducer && !peer.cameraProducer.closed));
+  }
+
+  function whatOf(peer) {
+    const screen = peer.producer && !peer.producer.closed;
+    const cam = peer.cameraProducer && !peer.cameraProducer.closed;
+    return screen && cam ? 'a transmissão e a câmera' : screen ? 'a transmissão' : 'a câmera';
+  }
+
   function clearStopRequest(peer) {
     if (!peer.stopRequest) return;
     clearTimeout(peer.stopRequest.timer);
@@ -497,19 +509,20 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
     const req = peer.stopRequest;
     peer.stopRequest = null;
     const room = peer.room;
-    if (!req || !room || !peer.producer) return;
-    log.info(`[sala ${room.id}] "${peer.nickname}" não respondeu ao pedido de "${req.byName}": transmissão encerrada.`);
+    if (!req || !room || !isLive(peer)) return;
+    const what = whatOf(peer);
+    log.info(`[sala ${room.id}] "${peer.nickname}" não respondeu ao pedido de "${req.byName}": ${what} encerrada(s).`);
     diag(peer, 'encerrada-por-ausencia', { por: req.byName });
     notify(peer, 'broadcastStopped', {
-      reason: `Sua transmissão foi encerrada: ${req.byName} pediu e não houve resposta em ${config.stopRequestSeconds} s.`,
+      reason: `${req.byName} pediu e não houve resposta em ${config.stopRequestSeconds} s: ${what} ${what.includes(' e ') ? 'foram encerradas' : 'foi encerrada'}.`,
     });
     const by = room.peers.get(req.by);
     if (by) notify(by, 'stopRequestAnswered', { nickname: peer.nickname, kept: false });
+    endCamera(peer);
     endBroadcast(peer);
   }
 
   function endBroadcast(peer) {
-    clearStopRequest(peer);
     const room = peer.room;
     if (peer.audioProducer) {
       if (!peer.audioProducer.closed) peer.audioProducer.close();
@@ -521,6 +534,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
       if (room) log.info(`[sala ${room.id}] "${peer.nickname}" encerrou a transmissão.`);
       if (room) diag(peer, 'encerrou');
     }
+    if (!isLive(peer)) clearStopRequest(peer); // a câmera ligada mantém o pedido valendo
     if (room) {
       rooms.releaseBroadcast(room, peer.id);
       broadcastState(room);
@@ -531,6 +545,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
     if (!peer.cameraProducer) return;
     if (!peer.cameraProducer.closed) peer.cameraProducer.close(); // fecha a câmera para quem assiste
     peer.cameraProducer = null;
+    if (!isLive(peer)) clearStopRequest(peer);
     if (peer.room) {
       log.info(`[sala ${peer.room.id}] "${peer.nickname}" desligou a câmera.`);
       broadcastState(peer.room);
@@ -555,6 +570,11 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
     return room.broadcasters.size > config.max1080pBroadcasters ? 720 : null;
   }
 
+  /** Pedido em andamento, com prazo relativo (sem depender do relógio de cada um). */
+  function stopRequestOf(p) {
+    return p.stopRequest ? { byName: p.stopRequest.byName, expiresIn: Math.max(0, p.stopRequest.deadline - Date.now()) } : null;
+  }
+
   function stateOf(room) {
     const watchers = new Map();
     for (const p of room.peers.values()) {
@@ -570,7 +590,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         audioProducerId: p.audioProducer && !p.audioProducer.closed ? p.audioProducer.id : null,
         watchers: watchers.get(p.producer.id) ?? 0,
         // Pedido para encerrar em andamento: todos veem a contagem (prazo relativo, sem depender do relógio de cada um).
-        stopRequest: p.stopRequest ? { byName: p.stopRequest.byName, expiresIn: Math.max(0, p.stopRequest.deadline - Date.now()) } : null,
+        stopRequest: stopRequestOf(p),
       }));
     const cameras = [...room.peers.values()]
       .filter((p) => p.cameraProducer && !p.cameraProducer.closed)
@@ -581,6 +601,7 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         nickname: p.nickname,
         broadcasting: room.broadcasters.has(p.id),
         camera: !!(p.cameraProducer && !p.cameraProducer.closed),
+        stopRequest: stopRequestOf(p),
         // "watching" (1º vídeo) mantém compatibilidade com a página v2; "watchingList" traz todos.
         watching: [...p.consumers.values()].find((c) => c.kind === 'video')?.producerId ?? null,
         watchingList: [...p.consumers.values()].filter((c) => c.kind === 'video').map((c) => c.producerId),

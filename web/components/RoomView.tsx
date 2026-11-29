@@ -155,7 +155,9 @@ export default function RoomView({
     });
   }
 
-  const myStopRequest = broadcasters.find((b) => b.peerId === s.peerId)?.stopRequest ?? null;
+  const myStopRequest = room?.peers.find((p) => p.id === s.peerId)?.stopRequest ?? null;
+  const myLiveWhat =
+    s.broadcasting && s.cameraOn ? 'a sua transmissão e a sua câmera' : s.broadcasting ? 'a sua transmissão' : 'a sua câmera';
   const pendingOthers = others.filter((b) => !watchedKeys.has(streamKey(b.peerId, 'screen')));
   const emptyText =
     s.phase !== 'joined'
@@ -171,9 +173,10 @@ export default function RoomView({
 
   return (
     <main className={`page${focus ? ' focus' : ''}`}>
-      {myStopRequest && s.broadcasting && (
+      {myStopRequest && (s.broadcasting || s.cameraOn) && (
         <StopRequestDialog
           byName={myStopRequest.byName}
+          what={myLiveWhat}
           deadline={myStopRequest.deadline}
           onKeep={() => void session.answerStopRequest(true)}
           onStop={() => void session.answerStopRequest(false)}
@@ -276,7 +279,7 @@ export default function RoomView({
                           className="ghost"
                           style={{ padding: '4px 8px', fontSize: 13 }}
                           onClick={() => void session.requestStop(b.peerId)}
-                          title={`${b.nickname} está ausente? Pede para encerrar: aparece um aviso para a pessoa e, sem resposta, a transmissão acaba.`}
+                          title={`${b.nickname} está ausente? Pede para encerrar: aparece um aviso para a pessoa e, sem resposta, a tela e a câmera desligam.`}
                           aria-label={`Pedir para ${b.nickname} encerrar a transmissão`}
                           data-testid={`request-stop-${b.nickname}`}
                         >
@@ -319,6 +322,21 @@ export default function RoomView({
                     {p.id === s.peerId && <span className="muted"> (você)</span>}
                     {hasCam && <span title="Câmera ligada"> 📷</span>}
                     {names.length > 0 && <span className="muted small"> · vendo {names.join(', ')}</span>}
+                    {/* Só câmera (sem tela na lista Ao vivo): o pedido para encerrar fica aqui */}
+                    {p.id !== s.peerId && hasCam && !p.broadcasting && p.stopRequest && (
+                      <StopRequestCountdown byName={p.stopRequest.byName} deadline={p.stopRequest.deadline} />
+                    )}
+                    {p.id !== s.peerId && hasCam && !p.broadcasting && !p.stopRequest && (
+                      <button
+                        className="ghost link-btn"
+                        onClick={() => void session.requestStop(p.id)}
+                        title={`${p.nickname} está ausente? Pede para desligar a câmera: aparece um aviso e, sem resposta, ela desliga.`}
+                        aria-label={`Pedir para ${p.nickname} desligar a câmera`}
+                        data-testid={`request-stop-cam-${p.nickname}`}
+                      >
+                        ⏻
+                      </button>
+                    )}
                     {camHidden && (
                       <button className="ghost link-btn" onClick={() => session.watch(camKey)} title="Mostrar a câmera de novo">
                         ver câmera

@@ -61,10 +61,10 @@ Durante a transmissão, a seta ao lado de **Encerrar** abre um menu com **Trocar
 - Cancelar o seletor mantém a tela atual.
 
 ### Encerrar a transmissão de alguém ausente
-Para quando alguém esquece a tela compartilhada aberta (e pode acabar mostrando algo pessoal): na lista **Ao vivo**, o botão **⏻** ao lado da transmissão de outra pessoa pede para ela encerrar.
+Para quando alguém esquece a tela compartilhada ou a câmera ligada (e pode acabar mostrando algo pessoal): o botão **⏻** ao lado da transmissão de outra pessoa (lista **Ao vivo**), ou ao lado do nome de quem só está com a câmera (lista **Na sala**), pede para ela sair do ar. O pedido vale para a tela **e** a câmera juntas.
 - Quem transmite vê um aviso por cima da página ("Você ainda está aí?"), com som, título da aba piscando e notificação do sistema se estiver em outra janela (a permissão é pedida ao começar a transmitir).
-- **Continuar transmitindo** cancela o pedido e protege a pessoa de novos pedidos por 2 minutos. **Encerrar agora** encerra na hora.
-- Sem resposta em 1 minuto (`STOP_REQUEST_SECONDS`, padrão 60), o **servidor** encerra a transmissão, mesmo que a aba dela esteja congelada ou o PC dormindo. Todos na sala veem a contagem.
+- **Estou aqui, continuar** cancela o pedido e protege a pessoa de novos pedidos por 2 minutos. **Desligar agora** desliga tela e câmera na hora.
+- Sem resposta em 1 minuto (`STOP_REQUEST_SECONDS`, padrão 60), o **servidor** desliga a tela e a câmera, mesmo que a aba dela esteja congelada ou o PC dormindo. Todos na sala veem a contagem.
 - Cada pessoa só pode fazer um pedido a cada 15 s.
 
 ### Sala padrão
