@@ -18,6 +18,8 @@ export type BroadcasterInfo = {
   producerId: string;
   audioProducerId: string | null;
   watchers: number;
+  /** Alguém pediu para encerrar (pessoa ausente). deadline = Date.now() local ao receber + expiresIn. */
+  stopRequest?: { byName: string; expiresIn: number; deadline?: number } | null;
 };
 export type RoomState = {
   peers: PeerInfo[];

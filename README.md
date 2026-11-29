@@ -60,6 +60,13 @@ Durante a transmissão, a seta ao lado de **Encerrar** abre um menu com **Trocar
 - O áudio acompanha a nova escolha: se a nova fonte não tiver som, só o áudio para e o vídeo segue.
 - Cancelar o seletor mantém a tela atual.
 
+### Encerrar a transmissão de alguém ausente
+Para quando alguém esquece a tela compartilhada aberta (e pode acabar mostrando algo pessoal): na lista **Ao vivo**, o botão **⏻** ao lado da transmissão de outra pessoa pede para ela encerrar.
+- Quem transmite vê um aviso por cima da página ("Você ainda está aí?"), com som, título da aba piscando e notificação do sistema se estiver em outra janela (a permissão é pedida ao começar a transmitir).
+- **Continuar transmitindo** cancela o pedido e protege a pessoa de novos pedidos por 2 minutos. **Encerrar agora** encerra na hora.
+- Sem resposta em 1 minuto (`STOP_REQUEST_SECONDS`, padrão 60), o **servidor** encerra a transmissão, mesmo que a aba dela esteja congelada ou o PC dormindo. Todos na sala veem a contagem.
+- Cada pessoa só pode fazer um pedido a cada 15 s.
+
 ### Sala padrão
 Ao abrir o app, o Telão já cria uma sala, que aparece no painel. Ela não tem prazo e dura enquanto o app estiver aberto: fechou o app, ela acaba, e a próxima abertura cria outra (com link novo). Se o servidor reiniciar sozinho com o app aberto, a sala e o link continuam. Salas criadas à mão no painel seguem com o prazo de `ROOM_TTL_HOURS`.
 
@@ -571,6 +578,7 @@ O cliente envia `{id, method, data}`; o servidor responde `{id, ok, data|error}`
 - `connectTransport`
 - `produce` (só vídeo, um transmissor por sala)
 - `stopBroadcast`
+- `requestStop` / `answerStopRequest` (pedido para encerrar a transmissão de alguém ausente)
 - `consume`
 - `resumeConsumer`
 - `requestKeyFrame`
@@ -580,4 +588,5 @@ O cliente envia `{id, method, data}`; o servidor responde `{id, ok, data|error}`
 - `consumerLayers` / `consumerQuality` (camada e nota de cada espectador)
 - `quality` (para o transmissor: camadas recebidas e situação de cada espectador)
 - `consumerClosed`
+- `stopRequested` / `stopRequestAnswered` / `broadcastStopped` (pedido para encerrar: aviso, resposta e encerramento por prazo)
 - `roomClosed`

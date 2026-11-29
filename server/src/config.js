@@ -92,6 +92,8 @@ export const config = {
   // Transmissões simultâneas por sala; acima de MAX_1080P_BROADCASTERS todas ficam limitadas a 720p.
   maxBroadcasters: int('MAX_BROADCASTERS', 4, 1, 20),
   max1080pBroadcasters: int('MAX_1080P_BROADCASTERS', 2, 0, 20),
+  // Pedido para encerrar a transmissão de alguém ausente: segundos para a pessoa responder.
+  stopRequestSeconds: int('STOP_REQUEST_SECONDS', 60, 10, 600),
   roomTtlHours: int('ROOM_TTL_HOURS', 12, 1, 168),
   maxBitrateKbps: int('MAX_BITRATE_KBPS', 8000, 1000, 20000),
   defaultBitrateKbps: int('DEFAULT_BITRATE_KBPS', 5000, 500, 20000),

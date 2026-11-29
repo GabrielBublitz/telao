@@ -21,6 +21,8 @@ const HEARTBEAT_MS = 20_000;
 const QUALITY_TICK_MS = 2_000;
 const MSG_LIMIT = 80; // mensagens por janela
 const MSG_WINDOW_MS = 10_000;
+const STOP_REQUEST_COOLDOWN_MS = 15_000; // entre pedidos para encerrar de uma mesma pessoa
+const STOP_SHIELD_MS = 120_000; // quem confirmou que está presente não recebe outro pedido nesse tempo
 
 function send(ws, obj) {
   if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(obj));
@@ -338,6 +340,48 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         return {};
       }
 
+      case 'requestStop': {
+        // Alguém da sala pede para encerrar a transmissão de outra pessoa (ausente, esqueceu a tela aberta).
+        // A pessoa recebe um aviso; sem resposta no prazo, o servidor encerra — mesmo com a aba dela congelada.
+        const room = requireRoom(peer);
+        const target = room.peers.get(String(data.peerId));
+        if (!target?.producer || target.producer.closed) throw new SignalError('Essa transmissão não está mais no ar.');
+        if (target === peer) throw new SignalError('Para encerrar a sua transmissão, use o botão "Encerrar".');
+        if (target.stopRequest) return { expiresIn: Math.max(0, target.stopRequest.deadline - Date.now()) };
+        const now = Date.now();
+        const shield = (target.stopShieldUntil ?? 0) - now;
+        if (shield > 0) throw new SignalError(`${target.nickname} confirmou agora há pouco que está presente. Tente de novo em ${Math.ceil(shield / 1000)} s.`);
+        const wait = (peer.lastStopRequest ?? 0) + STOP_REQUEST_COOLDOWN_MS - now;
+        if (wait > 0) throw new SignalError(`Aguarde ${Math.ceil(wait / 1000)} s para pedir de novo.`);
+        peer.lastStopRequest = now;
+        const ms = config.stopRequestSeconds * 1000;
+        target.stopRequest = { by: peer.id, byName: peer.nickname, deadline: now + ms, timer: setTimeout(() => expireStopRequest(target), ms) };
+        log.info(`[sala ${room.id}] "${peer.nickname}" pediu para "${target.nickname}" encerrar a transmissão.`);
+        diag(target, 'pedido-encerrar', { por: peer.nickname });
+        notify(target, 'stopRequested', { byName: peer.nickname, expiresIn: ms });
+        broadcastState(room);
+        return { expiresIn: ms };
+      }
+
+      case 'answerStopRequest': {
+        // Resposta de quem recebeu o pedido: continua (fica protegido por um tempo) ou encerra na hora.
+        const room = requireRoom(peer);
+        const req = peer.stopRequest;
+        if (!req) return {};
+        clearStopRequest(peer);
+        const by = room.peers.get(req.by);
+        if (data.keep === true) {
+          peer.stopShieldUntil = Date.now() + STOP_SHIELD_MS;
+          diag(peer, 'pedido-encerrar-recusado', { por: req.byName });
+          if (by) notify(by, 'stopRequestAnswered', { nickname: peer.nickname, kept: true });
+          broadcastState(room);
+        } else {
+          if (by) notify(by, 'stopRequestAnswered', { nickname: peer.nickname, kept: false });
+          endBroadcast(peer);
+        }
+        return {};
+      }
+
       case 'diag': {
         // Amostra de qualidade do navegador (a cada ~2 s). Limitada em frequência e tamanho.
         requireRoom(peer);
@@ -442,7 +486,30 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
     }
   }
 
+  function clearStopRequest(peer) {
+    if (!peer.stopRequest) return;
+    clearTimeout(peer.stopRequest.timer);
+    peer.stopRequest = null;
+  }
+
+  /** Prazo do pedido acabou sem resposta: encerra a transmissão e avisa os dois lados. */
+  function expireStopRequest(peer) {
+    const req = peer.stopRequest;
+    peer.stopRequest = null;
+    const room = peer.room;
+    if (!req || !room || !peer.producer) return;
+    log.info(`[sala ${room.id}] "${peer.nickname}" não respondeu ao pedido de "${req.byName}": transmissão encerrada.`);
+    diag(peer, 'encerrada-por-ausencia', { por: req.byName });
+    notify(peer, 'broadcastStopped', {
+      reason: `Sua transmissão foi encerrada: ${req.byName} pediu e não houve resposta em ${config.stopRequestSeconds} s.`,
+    });
+    const by = room.peers.get(req.by);
+    if (by) notify(by, 'stopRequestAnswered', { nickname: peer.nickname, kept: false });
+    endBroadcast(peer);
+  }
+
   function endBroadcast(peer) {
+    clearStopRequest(peer);
     const room = peer.room;
     if (peer.audioProducer) {
       if (!peer.audioProducer.closed) peer.audioProducer.close();
@@ -502,6 +569,8 @@ export function createSignaling({ httpServer, config, rooms, media, limiter, isO
         producerId: p.producer.id,
         audioProducerId: p.audioProducer && !p.audioProducer.closed ? p.audioProducer.id : null,
         watchers: watchers.get(p.producer.id) ?? 0,
+        // Pedido para encerrar em andamento: todos veem a contagem (prazo relativo, sem depender do relógio de cada um).
+        stopRequest: p.stopRequest ? { byName: p.stopRequest.byName, expiresIn: Math.max(0, p.stopRequest.deadline - Date.now()) } : null,
       }));
     const cameras = [...room.peers.values()]
       .filter((p) => p.cameraProducer && !p.cameraProducer.closed)

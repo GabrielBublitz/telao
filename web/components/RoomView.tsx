@@ -7,6 +7,7 @@ import StreamGrid, { type Tile } from './StreamGrid';
 import BroadcastPanel from './BroadcastPanel';
 import StatsPanel from './StatsPanel';
 import NoticeHint from './NoticeHint';
+import { StopRequestCountdown, StopRequestDialog } from './StopRequest';
 
 const FOCUS_KEY = 'telao:foco';
 const SIDE_CAMS_KEY = 'telao:cameras-ao-lado';
@@ -154,6 +155,7 @@ export default function RoomView({
     });
   }
 
+  const myStopRequest = broadcasters.find((b) => b.peerId === s.peerId)?.stopRequest ?? null;
   const pendingOthers = others.filter((b) => !watchedKeys.has(streamKey(b.peerId, 'screen')));
   const emptyText =
     s.phase !== 'joined'
@@ -169,6 +171,14 @@ export default function RoomView({
 
   return (
     <main className={`page${focus ? ' focus' : ''}`}>
+      {myStopRequest && s.broadcasting && (
+        <StopRequestDialog
+          byName={myStopRequest.byName}
+          deadline={myStopRequest.deadline}
+          onKeep={() => void session.answerStopRequest(true)}
+          onStop={() => void session.answerStopRequest(false)}
+        />
+      )}
       <header className="topbar">
         <div className="row">
           <a href="/" className="brand" style={{ color: 'inherit', textDecoration: 'none' }}>
@@ -258,15 +268,30 @@ export default function RoomView({
                       🔴 {mine ? 'Você' : b.nickname}
                       {b.audioProducerId && <span title="Com áudio"> 🔊</span>}
                       <span className="muted small"> · 👁 {b.watchers}</span>
+                      {!mine && b.stopRequest && <StopRequestCountdown byName={b.stopRequest.byName} deadline={b.stopRequest.deadline} />}
                     </span>
-                    <button
-                      className={on ? '' : 'ghost'}
-                      style={{ padding: '4px 10px', fontSize: 13 }}
-                      onClick={() => (mine ? session.setPreview(!on) : on ? session.unwatch(key) : session.watch(key))}
-                      data-testid={mine ? 'preview' : `watch-${b.nickname}`}
-                    >
-                      {mine ? (on ? 'Ocultar prévia' : 'Ver prévia') : on ? 'Parar de assistir' : 'Assistir'}
-                    </button>
+                    <span className="row" style={{ gap: 6 }}>
+                      {!mine && !b.stopRequest && (
+                        <button
+                          className="ghost"
+                          style={{ padding: '4px 8px', fontSize: 13 }}
+                          onClick={() => void session.requestStop(b.peerId)}
+                          title={`${b.nickname} está ausente? Pede para encerrar: aparece um aviso para a pessoa e, sem resposta, a transmissão acaba.`}
+                          aria-label={`Pedir para ${b.nickname} encerrar a transmissão`}
+                          data-testid={`request-stop-${b.nickname}`}
+                        >
+                          ⏻
+                        </button>
+                      )}
+                      <button
+                        className={on ? '' : 'ghost'}
+                        style={{ padding: '4px 10px', fontSize: 13 }}
+                        onClick={() => (mine ? session.setPreview(!on) : on ? session.unwatch(key) : session.watch(key))}
+                        data-testid={mine ? 'preview' : `watch-${b.nickname}`}
+                      >
+                        {mine ? (on ? 'Ocultar prévia' : 'Ver prévia') : on ? 'Parar de assistir' : 'Assistir'}
+                      </button>
+                    </span>
                   </li>
                 );
               })}
